@@ -1,0 +1,147 @@
+include "Siul2_Port_Ip.h"
+#include "Siul2_Dio_Ip.h"
+#include <stdint.h>
+
+/* GPIO pin definitions */
+#define LED_PORT       LED_PORT_CONFIG
+#define LED_PIN        LED_PIN_CONFIG
+
+#define BUTTON_PORT    BUTTON_PORT_CONFIG
+#define BUTTON_PIN     BUTTON_PIN_CONFIG
+
+#define IN1_PORT       MOTOR_IN1_PORT
+#define IN1_PIN        MOTOR_IN1_PIN
+
+#define IN2_PORT       MOTOR_IN2_PORT
+#define IN2_PIN        MOTOR_IN2_PIN
+
+#define IN3_PORT       MOTOR_IN3_PORT
+#define IN3_PIN        MOTOR_IN3_PIN
+
+#define IN4_PORT       MOTOR_IN4_PORT
+#define IN4_PIN        MOTOR_IN4_PIN
+
+uint8_t motorSequence[8][4] =
+{
+    {1,0,0,0},
+    {1,1,0,0},
+    {0,1,0,0},
+    {0,1,1,0},
+    {0,0,1,0},
+    {0,0,1,1},
+    {0,0,0,1},
+    {1,0,0,1}
+};
+
+void Delay(void)
+{
+    volatile uint32_t i;
+    for(i = 0; i < 100000U; i++);
+}
+
+uint8_t ReadButton(void)
+{
+    /* Active LOW button */
+    return (Siul2_Dio_Ip_ReadPin(
+        BUTTON_PORT, BUTTON_PIN) == 0U);
+}
+
+void MotorOutput(uint8_t step)
+{
+    Siul2_Dio_Ip_WritePin(IN1_PORT, IN1_PIN,
+                          motorSequence[step][0]);
+
+    Siul2_Dio_Ip_WritePin(IN2_PORT, IN2_PIN,
+                          motorSequence[step][1]);
+
+    Siul2_Dio_Ip_WritePin(IN3_PORT, IN3_PIN,
+                          motorSequence[step][2]);
+
+    Siul2_Dio_Ip_WritePin(IN4_PORT, IN4_PIN,
+                          motorSequence[step][3]);
+}
+
+void MotorClockwise(void)
+{
+    uint8_t i;
+
+    for(i = 0; i < 8; i++)
+    {
+        MotorOutput(i);
+        Delay();
+    }
+}
+
+void MotorAnticlockwise(void)
+{
+    int8_t i;
+
+    for(i = 7; i >= 0; i--)
+    {
+        MotorOutput((uint8_t)i);
+        Delay();
+    }
+}
+
+int main(void)
+{
+    uint8_t buttonCount = 0;
+    uint8_t previousButton = 0;
+    uint8_t currentButton;
+
+    Siul2_Port_Ip_Init(
+        NUM_OF_CONFIGURED_PINS0,
+        g_pin_mux_InitConfigArr0
+    );
+
+    while(1)
+    {
+        currentButton = ReadButton();
+
+        if((currentButton == 1U) &&
+           (previousButton == 0U))
+        {
+            Delay(); /* Debounce */
+
+            if(ReadButton())
+            {
+                buttonCount++;
+
+                if(buttonCount > 4U)
+                    buttonCount = 1U;
+
+                switch(buttonCount)
+                {
+                    case 1:
+                        /* LED ON */
+                        Siul2_Dio_Ip_WritePin(
+                            LED_PORT, LED_PIN, 1U);
+                        break;
+
+                    case 2:
+                        /* LED OFF */
+                        Siul2_Dio_Ip_WritePin(
+                            LED_PORT, LED_PIN, 0U);
+                        break;
+
+                    case 3:
+                        /* Motor clockwise */
+                        MotorClockwise();
+                        break;
+
+                    case 4:
+                        /* Motor anticlockwise */
+                        MotorAnticlockwise();
+                        break;
+
+                    default:
+                        break;
+                }
+            }
+        }
+
+        previousButton = currentButton;
+    }
+
+    return 0;
+}
